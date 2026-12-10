@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Business Manager</title>
+<meta name="claude:search" content="Business Manager is a small-business app for tracking sales, expenses and stock in Pi (π). Add entries, see profit and low-stock alerts on an overview. Similar to a simple bookkeeping or point-of-sale ledger. Purple and gold look, mobile first.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+:root{--bg:#f6f2fa;--card:#fff;--ink:#231533;--mut:#6d6080;--pur:#5b2e91;--gold:#f2b134;--grn:#1e8a5a;--red:#c2413b;--line:#e3daee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1126;--card:#261836;--ink:#f1eaf8;--mut:#a99bbd;--pur:#b48af0;--line:#3a2850;--grn:#4cc98e;--red:#f27a73}}
+:root[data-theme="dark"]{--bg:#1a1126;--card:#261836;--ink:#f1eaf8;--mut:#a99bbd;--pur:#b48af0;--line:#3a2850;--grn:#4cc98e;--red:#f27a73}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,"Segoe UI",system-ui,sans-serif;max-width:560px;margin-inline:auto;padding:16px 16px 90px}
+h1{font:700 22px/1.2 Georgia,serif;margin:4px 0 2px}.sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+.hero{background:var(--pur);color:#fff;border-radius:18px;padding:20px}
+.hero small{opacity:.8}.hero .big{font:700 40px/1.1 Georgia,serif;margin:4px 0 12px}
+.hero .row{display:flex;gap:24px}.hero b{display:block;font-size:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.item{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0}.item span{color:var(--mut);font-size:13px;display:block}
+.pos{color:var(--grn);font-weight:700}.neg{color:var(--red);font-weight:700}
+.add{display:grid;gap:8px;grid-template-columns:1fr 1fr}.add .w{grid-column:1/-1}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--gold);color:#231533;border:0;border-radius:10px;padding:12px;font-weight:700}
+.x{background:none;border:0;color:var(--mut);font-size:18px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;max-width:560px;margin:auto;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:14px 4px;font-weight:600}
+nav button.on{color:var(--pur);box-shadow:inset 0 3px 0 var(--gold)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.empty{color:var(--mut);font-size:14px;padding:6px 0}
+.warn{color:var(--red);font-size:13px}
+</style>
+</head>
+<body>
+<h1>Business Manager</h1>
+<p class="sub">Track your sales, expenses, stock and customers in π.</p>
+<div class="card" id="user" style="margin:0 0 12px"></div>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+var KEY="bm-data",tab="home",D={sales:[],exp:[],stock:[]};
+try{var s=localStorage.getItem(KEY);if(s)D=JSON.parse(s)}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+function $(id){return document.getElementById(id)}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pi(n){return (Math.round(n*1e5)/1e5).toLocaleString(undefined,{maximumFractionDigits:5})+" π"}
+function sum(a){return a.reduce(function(t,x){return t+x.amt},0)}
+function today(){return new Date().toISOString().slice(0,10)}
+var tabs=[["home","Overview"],["sales","Sales"],["exp","Expenses"],["stock","Stock"],["cust","Customers"]];
+function go(t){tab=t;render()}
+function add(kind){
+  var n=$("n").value.trim(),a=parseFloat($("a").value);
+  if(!n||!(a>=0)||isNaN(a)){$("err").textContent="Enter a name and a valid amount.";return}
+  if(kind==="stock"){var q=parseInt($("q").value,10);if(isNaN(q)||q<0){$("err").textContent="Enter a valid quantity.";return}
+    D.stock.push({name:n,amt:a,qty:q})}
+  else D[kind].push({name:n,amt:a,date:$("d").value||today(),cust:$("c")?$("c").value:""});
+  save();render()}
+function del(k,i){D[k].splice(i,1);save();render()}
+function sell(i){var it=D.stock[i];if(it.qty<1)return;it.qty--;D.sales.push({name:it.name,amt:it.amt,date:today()});save();render()}
+function addCust(){
+  var n=$("n").value.trim();if(!n){$("err").textContent="Enter the customer’s name.";return}
+  D.cust.push({name:n,phone:$("p").value.trim(),note:$("t").value.trim()});save();render()}
+function spent(n){return D.sales.filter(function(x){return x.cust===n}).reduce(function(t,x){return t+x.amt},0)}
+function custView(){
+  return '<div class="card"><h2>Add customer</h2><div class="add"><input class="w" id="n" placeholder="Name"><input class="w" id="p" placeholder="Phone or Pi username"><input class="w" id="t" placeholder="Note (optional)"><button class="btn w" onclick="addCust()">Save customer</button><div class="warn w" id="err" role="alert"></div></div></div>'+
+  '<div class="card"><h2>Customers · '+D.cust.length+'</h2>'+(D.cust.length?D.cust.map(function(c,i){return '<div class="item"><div>'+esc(c.name)+'<span>'+esc(c.phone)+(c.note?' · '+esc(c.note):'')+'</span></div><div><b class="pos">'+pi(spent(c.name))+'</b> <button class="x" aria-label="Delete" onclick="del(\'cust\','+i+')">×</button></div></div>'}).join(""):'<div class="empty">Add your first customer to link them to sales.</div>')+'</div>'}
+function list(k){
+  var a=D[k];if(!a.length)return '<div class="empty">Nothing here yet. Add your first entry above.</div>';
+  return a.map(function(x,i){return '<div class="item"><div>'+esc(x.name)+'<span>'+esc(x.date)+(x.cust?' · '+esc(x.cust):'')+'</span></div><div>'+
+    '<b class="'+(k==="sales"?"pos":"neg")+'">'+pi(x.amt)+'</b> <button class="x" aria-label="Delete" onclick="del(\''+k+'\','+i+')">×</button></div></div>'}).reverse().join("")}
+function form(kind,label){
+  return '<div class="card"><h2>Add '+label+'</h2><div class="add"><input class="w" id="n" placeholder="Name or description">'+
+  '<input id="a" type="number" step="any" min="0" placeholder="Amount (π)">'+
+  (kind==="stock"?'<input id="q" type="number" min="0" placeholder="Quantity">':'<input id="d" type="date" value="'+today()+'">')+
+  (kind==="sales"?'<select class="w" id="c"><option value="">No customer</option>'+D.cust.map(function(c){return '<option>'+esc(c.name)+'</option>'}).join("")+'</select>':'')+
+  '<button class="btn w" onclick="add(\''+kind+'\')">Save '+label+'</button><div class="warn w" id="err" role="alert"></div></div></div>'}
+function render(){
+  D.cust=D.cust||[];
+  var sa=sum(D.sales),ex=sum(D.exp),pr=sa-ex,h="";
+  if(tab==="home"){
+    var low=D.stock.filter(function(x){return x.qty<=2});
+    h='<div class="hero"><small>Profit</small><div class="big">'+pi(pr)+'</div><div class="row"><div><small>Sales</small><b>'+pi(sa)+'</b></div><div><small>Expenses</small><b>'+pi(ex)+'</b></div></div></div>'+
+    '<div class="card"><div class="item"><div>Customers</div><b>'+D.cust.length+'</b></div></div><div class="card"><h2>Low stock</h2>'+(low.length?low.map(function(x){return '<div class="item"><div>'+esc(x.name)+'</div><b class="neg">'+x.qty+' left</b></div>'}).join(""):'<div class="empty">All items are well stocked.</div>')+'</div>'+
+    '<div class="card"><h2>Latest sales</h2>'+(D.sales.length?D.sales.slice(-3).reverse().map(function(x){return '<div class="item"><div>'+esc(x.name)+'<span>'+esc(x.date)+'</span></div><b class="pos">'+pi(x.amt)+'</b></div>'}).join(""):'<div class="empty">Record a sale to see it here.</div>')+'</div>';
+  }else if(tab==="sales")h=form("sales","sale")+'<div class="card"><h2>Sales · '+pi(sa)+'</h2>'+list("sales")+'</div>';
+  else if(tab==="exp")h=form("exp","expense")+'<div class="card"><h2>Expenses · '+pi(ex)+'</h2>'+list("exp")+'</div>';
+  else if(tab==="cust")h=custView();
+  else h=form("stock","item")+'<div class="card"><h2>Stock</h2>'+(D.stock.length?D.stock.map(function(x,i){return '<div class="item"><div>'+esc(x.name)+'<span>'+x.qty+' in stock · '+pi(x.amt)+' each</span></div><div><button class="btn" style="padding:8px 12px" onclick="sell('+i+')"'+(x.qty<1?' disabled':'')+'>Sell 1</button> <button class="x" aria-label="Delete" onclick="del(\'stock\','+i+')">×</button></div></div>'}).join(""):'<div class="empty">Add the items you sell to track quantities.</div>')+'</div>';
+  $("app").innerHTML=h;
+  $("nav").innerHTML=tabs.map(function(t){return '<button class="'+(t[0]===tab?"on":"")+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join("");
+}
+render();
+
+// ---- Pi Network integration ----
+var API="";            // same origin as server.js; set to your server URL if different
+var SANDBOX=true;      // set to false when you go live on Mainnet
+var me=null;
+try{Pi.init({version:"2.0",sandbox:SANDBOX})}catch(e){}
+function userBar(){
+  $("user").innerHTML=me
+   ? '<div class="item"><div>Signed in as <b>@'+esc(me.username)+'</b></div><button class="x" onclick="logout()">Sign out</button></div><div class="warn" id="msg" role="status"></div>'
+   : '<button class="btn" style="width:100%" onclick="login()">Sign in with Pi</button><div class="warn" id="msg" role="status"></div>'}
+function msg(t){var m=$("msg");if(m)m.textContent=t}
+function onIncomplete(){}
+function login(){
+  if(typeof Pi==="undefined"){msg("Open this app in the Pi Browser.");return}
+  Pi.authenticate(["username"],onIncomplete).then(function(a){
+    return fetch(API+"/api/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accessToken:a.accessToken})})
+      .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(u){
+        me=u;KEY="bm-data-"+u.uid;
+        try{var s=localStorage.getItem(KEY);D=s?JSON.parse(s):{sales:[],exp:[],stock:[]}}catch(e){}
+        userBar();render()})
+  }).catch(function(){msg("Sign-in failed. Try again.")})}
+function logout(){me=null;KEY="bm-data";try{var s=localStorage.getItem(KEY);D=s?JSON.parse(s):{sales:[],exp:[],stock:[]}}catch(e){}userBar();render()}
+userBar();
+</script>
+</body>
+</html>
